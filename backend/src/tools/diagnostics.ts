@@ -4,7 +4,7 @@ import { config } from '@/config';
 
 async function checkBasicGemini(): Promise<{ ok: boolean; message: string }> {
   try {
-    console.log('Testing API key:', config.gemini.apiKey?.slice(0, 10) + '...');
+    console.log('Testing API key:', config.gemini.apiKey ? '[SET]' : '[NOT SET]');
     
     // Test basic Gemini API access first
     const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent', {

@@ -1,4 +1,9 @@
-const API_KEY = 'AIzaSyDV8WVlDCnZYuhta_m9YsgMHt3U7FYQwTw';
+const API_KEY = process.env.GEMINI_API_KEY;
+
+if (!API_KEY) {
+  console.error('❌ GEMINI_API_KEY environment variable is not set');
+  process.exit(1);
+}
 
 async function testAPI() {
   console.log('Testing API key:', API_KEY.slice(0, 10) + '...');

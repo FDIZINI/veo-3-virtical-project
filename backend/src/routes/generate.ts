@@ -278,7 +278,7 @@ router.post('/', upload.single('referenceImage'), async (req: Request, res: Resp
 
     res.status(500).json({
       error: 'Failed to create generation job',
-      message: error.message,
+      message: config.isDevelopment ? error.message : 'Internal server error',
       requestId: req.requestId
     });
   }
@@ -393,7 +393,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to get job status',
-      message: error.message,
+      message: config.isDevelopment ? error.message : 'Internal server error',
       requestId: req.requestId
     });
   }
@@ -546,7 +546,7 @@ router.post('/:id/export', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to create export job',
-      message: error.message,
+      message: config.isDevelopment ? error.message : 'Internal server error',
       requestId: req.requestId
     });
   }
@@ -618,7 +618,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to cancel job',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -719,7 +719,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to get jobs list',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -799,7 +799,7 @@ router.post('/:id/retry', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to retry job',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
