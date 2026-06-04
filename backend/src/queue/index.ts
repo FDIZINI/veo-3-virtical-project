@@ -314,7 +314,7 @@ export const queueManager = new QueueManager();
 export { generationQueue } from './generation.queue';
 
 // Export types
-export type { QueueStats } from './generation.queue';
+export type { QueueStats } from '@/types/queue.types';
 
 // Utility functions
 export const queueUtils = {
