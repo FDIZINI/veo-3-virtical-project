@@ -33,7 +33,7 @@ async function initializePrisma() {
     logger.info('Prisma client initialized successfully');
   } catch (error) {
     logger.warn('Failed to initialize Prisma client, using mock database', {
-      error: error.message
+      error: (error as Error).message
     });
     // Continue without database for testing
   }
@@ -271,14 +271,14 @@ router.post('/', upload.single('referenceImage'), async (req: Request, res: Resp
 
   } catch (error) {
     logger.error('Failed to create generation job', {
-      error: error.message,
-      stack: error.stack,
+      error: (error as Error).message,
+      stack: (error as Error).stack,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to create generation job',
-      message: error.message,
+      ...(config.isDevelopment && { message: (error as Error).message }),
       requestId: req.requestId
     });
   }
@@ -296,20 +296,30 @@ router.get('/:id', async (req: Request, res: Response) => {
       requestId: req.requestId
     });
 
-    // Get job from database
-    const job = await prisma.job.findUnique({
-      where: { id },
-      include: {
-        user: {
-          select: { id: true, email: true, username: true }
-        },
-        generation: {
-          include: {
-            outputMedia: true
+    // Initialize Prisma on first request if not yet done
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    // Get job from database or mock
+    let job;
+    if (isDatabaseAvailable() && prisma) {
+      job = await prisma.job.findUnique({
+        where: { id },
+        include: {
+          user: {
+            select: { id: true, email: true, username: true }
+          },
+          generation: {
+            include: {
+              outputMedia: true
+            }
           }
         }
-      }
-    });
+      });
+    } else {
+      job = await mockDb.findJob(id);
+    }
 
     if (!job) {
       logger.warn('Job not found', {
@@ -387,13 +397,13 @@ router.get('/:id', async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Failed to get job status', {
       jobId: req.params.id,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to get job status',
-      message: error.message,
+      ...(config.isDevelopment && { message: (error as Error).message }),
       requestId: req.requestId
     });
   }
@@ -422,6 +432,19 @@ router.post('/:id/export', async (req: Request, res: Response) => {
     }
 
     const exportData = validationResult.data;
+
+    // Initialize Prisma if not yet done
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    if (!isDatabaseAvailable() || !prisma) {
+      return res.status(503).json({
+        error: 'Database unavailable',
+        message: 'Export requires a database connection',
+        requestId: req.requestId,
+      });
+    }
 
     // Get the original generation job
     const originalJob = await prisma.job.findUnique({
@@ -478,9 +501,10 @@ router.post('/:id/export', async (req: Request, res: Response) => {
     });
 
     // Enqueue export job
+    const sourceMediaId = originalJob.generation?.outputMedia?.id as string | undefined;
+    let queueResp;
     try {
-      const sourceMediaId = originalJob.generation?.outputMedia?.id as string | undefined;
-      const queueResp = await exportQueue.addExportJob({
+      queueResp = await exportQueue.addExportJob({
         exportJobId: exportJob.id,
         originalJobId: originalJob.id,
         userId: originalJob.userId!,
@@ -513,6 +537,28 @@ router.post('/:id/export', async (req: Request, res: Response) => {
         exportJobId: exportJob.id,
         error: (e as Error).message,
       });
+
+      // Mark the export job as failed so the caller knows it wasn't queued
+      await prisma.job.update({
+        where: { id: exportJob.id },
+        data: {
+          status: 'FAILED',
+          errorMessage: `Failed to enqueue export: ${(e as Error).message}`,
+          completedAt: new Date(),
+        },
+      }).catch((updateErr: Error) => {
+        logger.error('Failed to mark export job as failed after enqueue error', {
+          exportJobId: exportJob.id,
+          error: updateErr.message,
+        });
+      });
+
+      return res.status(500).json({
+        error: 'Failed to enqueue export job',
+        message: (e as Error).message,
+        exportJobId: exportJob.id,
+        requestId: req.requestId,
+      });
     }
 
     logger.info('Export job created', {
@@ -539,14 +585,14 @@ router.post('/:id/export', async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Failed to create export job', {
       jobId: req.params.id,
-      error: error.message,
-      stack: error.stack,
+      error: (error as Error).message,
+      stack: (error as Error).stack,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to create export job',
-      message: error.message,
+      ...(config.isDevelopment && { message: (error as Error).message }),
       requestId: req.requestId
     });
   }
@@ -563,9 +609,19 @@ router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    const job = await prisma.job.findUnique({
-      where: { id }
-    });
+    // Initialize Prisma if not yet done
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    let job;
+    if (isDatabaseAvailable() && prisma) {
+      job = await prisma.job.findUnique({
+        where: { id }
+      });
+    } else {
+      job = await mockDb.findJob(id);
+    }
 
     if (!job) {
       return res.status(404).json({
@@ -588,15 +644,23 @@ router.delete('/:id', async (req: Request, res: Response) => {
     }
 
     // Update job status
-    await prisma.job.update({
-      where: { id },
-      data: {
-        status: 'FAILED', // Using FAILED since we don't have CANCELLED in enum
+    if (isDatabaseAvailable() && prisma) {
+      await prisma.job.update({
+        where: { id },
+        data: {
+          status: 'FAILED', // Using FAILED since we don't have CANCELLED in enum
+          errorMessage: 'Job cancelled by user',
+          completedAt: new Date(),
+          updatedAt: new Date(),
+        }
+      });
+    } else {
+      await mockDb.updateJob(id, {
+        status: 'FAILED',
         errorMessage: 'Job cancelled by user',
         completedAt: new Date(),
-        updatedAt: new Date(),
-      }
-    });
+      });
+    }
 
     logger.info('Job cancelled', {
       jobId: id,
@@ -612,13 +676,13 @@ router.delete('/:id', async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Failed to cancel job', {
       jobId: req.params.id,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to cancel job',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -637,39 +701,53 @@ router.get('/', async (req: Request, res: Response) => {
     // For testing, use our demo user
     const userId = 'b6109de6-52e2-4511-b121-e00be0fcf92a';
 
-    // Build where clause
-    const where: any = { userId };
-    if (status) where.status = status;
-    if (type) where.type = type;
-    if (mode) where.mode = mode;
+    // Initialize Prisma if not yet done
+    if (prisma === null) {
+      await initializePrisma();
+    }
 
-    // Get jobs with pagination
-    const [jobs, total] = await Promise.all([
-      prisma.job.findMany({
-        where,
-        include: {
-          generation: {
-            include: {
-              outputMedia: {
-                select: {
-                  id: true,
-                  filename: true,
-                  publicUrl: true,
-                  thumbnailUrl: true,
-                  duration: true,
-                  width: true,
-                  height: true,
+    let jobs;
+    let total;
+
+    if (isDatabaseAvailable() && prisma) {
+      // Build where clause
+      const where: any = { userId };
+      if (status) where.status = status;
+      if (type) where.type = type;
+      if (mode) where.mode = mode;
+
+      // Get jobs with pagination
+      [jobs, total] = await Promise.all([
+        prisma.job.findMany({
+          where,
+          include: {
+            generation: {
+              include: {
+                outputMedia: {
+                  select: {
+                    id: true,
+                    filename: true,
+                    publicUrl: true,
+                    thumbnailUrl: true,
+                    duration: true,
+                    width: true,
+                    height: true,
+                  }
                 }
               }
             }
-          }
-        },
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.job.count({ where })
-    ]);
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        prisma.job.count({ where })
+      ]);
+    } else {
+      const result = await mockDb.findJobsByUser(userId, { page, limit, status, type, mode });
+      jobs = result.jobs;
+      total = result.total;
+    }
 
     logger.info('Jobs list retrieved', {
       userId,
@@ -713,13 +791,13 @@ router.get('/', async (req: Request, res: Response) => {
 
   } catch (error) {
     logger.error('Failed to get jobs list', {
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to get jobs list',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -793,13 +871,13 @@ router.post('/:id/retry', async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Failed to retry job', {
       jobId: req.params.id,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to retry job',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });

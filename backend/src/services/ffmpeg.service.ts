@@ -148,7 +148,7 @@ class FFmpegService {
       logger.error('Video processing failed', {
         exportType: options.exportType,
         inputPath: options.inputPath,
-        error: error.message,
+        error: (error as Error).message,
         processingTime
       });
 
@@ -157,7 +157,7 @@ class FFmpegService {
         outputPath: options.outputPath,
         processingTime,
         command: '',
-        error: error.message
+        error: (error as Error).message
       };
     }
   }
@@ -201,18 +201,27 @@ class FFmpegService {
               warnings: ['Metadata-only rotation may not be honored by all players']
             });
           } catch (error) {
+            // FFmpeg succeeded — the output file exists — only metadata
+            // retrieval failed. Still report success with a warning.
+            logger.warn('Metadata rotate succeeded but failed to read output info', {
+              outputPath: options.outputPath,
+              error: (error as Error).message,
+            });
             resolve({
-              success: false,
+              success: true,
               outputPath: options.outputPath,
               processingTime: 0,
               command: 'ffmpeg -i input.mp4 -metadata:s:v rotate="90" -codec copy output.mp4',
-              error: `Failed to get output info: ${error.message}`
+              warnings: [
+                'Metadata-only rotation may not be honored by all players',
+                `Failed to read output metadata: ${(error as Error).message}`,
+              ],
             });
           }
         })
         .on('error', (error) => {
           logger.error('Metadata rotate failed', {
-            error: error.message,
+            error: (error as Error).message,
             inputPath: options.inputPath
           });
           
@@ -221,7 +230,7 @@ class FFmpegService {
             outputPath: options.outputPath,
             processingTime: 0,
             command: 'ffmpeg -i input.mp4 -metadata:s:v rotate="90" -codec copy output.mp4',
-            error: error.message
+            error: (error as Error).message
           });
         });
 
@@ -293,9 +302,9 @@ class FFmpegService {
           }
         })
         .on('end', async () => {
+          const actualCommand = `ffmpeg -i input.mp4 -vf "${videoFilter}" -c:v libx264 -crf ${options.crf || this.defaultCrf} -preset ${options.preset || this.defaultPreset} -c:a copy output.mp4`;
           try {
             const outputInfo = await this.getVideoInfo(options.outputPath);
-            const actualCommand = `ffmpeg -i input.mp4 -vf "${videoFilter}" -c:v libx264 -crf ${options.crf || this.defaultCrf} -preset ${options.preset || this.defaultPreset} -c:a copy output.mp4`;
             
             resolve({
               success: true,
@@ -305,18 +314,22 @@ class FFmpegService {
               videoInfo: outputInfo
             });
           } catch (error) {
+            logger.warn('Guaranteed upright export succeeded but failed to read output info', {
+              outputPath: options.outputPath,
+              error: (error as Error).message,
+            });
             resolve({
-              success: false,
+              success: true,
               outputPath: options.outputPath,
               processingTime: 0,
-              command: `ffmpeg -i input.mp4 -vf "${videoFilter}" -c:v libx264 -crf ${options.crf || this.defaultCrf} -preset ${options.preset || this.defaultPreset} -c:a copy output.mp4`,
-              error: `Failed to get output info: ${error.message}`
+              command: actualCommand,
+              warnings: [`Failed to read output metadata: ${(error as Error).message}`],
             });
           }
         })
         .on('error', (error) => {
           logger.error('Guaranteed upright export failed', {
-            error: error.message,
+            error: (error as Error).message,
             videoFilter,
             inputPath: options.inputPath
           });
@@ -326,7 +339,7 @@ class FFmpegService {
             outputPath: options.outputPath,
             processingTime: 0,
             command: `ffmpeg -i input.mp4 -vf "${videoFilter}" -c:v libx264 -crf ${options.crf || this.defaultCrf} -preset ${options.preset || this.defaultPreset} -c:a copy output.mp4`,
-            error: error.message
+            error: (error as Error).message
           });
         });
 
@@ -394,9 +407,9 @@ class FFmpegService {
           }
         })
         .on('end', async () => {
+          const actualCommand = `ffmpeg -i input.mp4 -vf "${videoFilter}" -c:v libx264 -crf ${options.crf || this.defaultCrf} -preset ${options.preset || this.defaultPreset} -c:a copy output.mp4`;
           try {
             const outputInfo = await this.getVideoInfo(options.outputPath);
-            const actualCommand = `ffmpeg -i input.mp4 -vf "${videoFilter}" -c:v libx264 -crf ${options.crf || this.defaultCrf} -preset ${options.preset || this.defaultPreset} -c:a copy output.mp4`;
             
             resolve({
               success: true,
@@ -406,18 +419,22 @@ class FFmpegService {
               videoInfo: outputInfo
             });
           } catch (error) {
+            logger.warn('Scale + pad export succeeded but failed to read output info', {
+              outputPath: options.outputPath,
+              error: (error as Error).message,
+            });
             resolve({
-              success: false,
+              success: true,
               outputPath: options.outputPath,
               processingTime: 0,
-              command: `ffmpeg scale+pad export`,
-              error: `Failed to get output info: ${error.message}`
+              command: actualCommand,
+              warnings: [`Failed to read output metadata: ${(error as Error).message}`],
             });
           }
         })
         .on('error', (error) => {
           logger.error('Scale + pad export failed', {
-            error: error.message,
+            error: (error as Error).message,
             videoFilter
           });
           
@@ -426,7 +443,7 @@ class FFmpegService {
             outputPath: options.outputPath,
             processingTime: 0,
             command: `ffmpeg scale+pad export`,
-            error: error.message
+            error: (error as Error).message
           });
         });
 
@@ -477,9 +494,9 @@ class FFmpegService {
           }
         })
         .on('end', async () => {
+          const actualCommand = `ffmpeg -i input.mp4 -c:v libx264 -crf ${options.crf || this.defaultCrf} -preset ${options.preset || this.defaultPreset} -c:a copy output.mp4`;
           try {
             const outputInfo = await this.getVideoInfo(options.outputPath);
-            const actualCommand = `ffmpeg -i input.mp4 -c:v libx264 -crf ${options.crf || this.defaultCrf} -preset ${options.preset || this.defaultPreset} -c:a copy output.mp4`;
             
             resolve({
               success: true,
@@ -489,18 +506,22 @@ class FFmpegService {
               videoInfo: outputInfo
             });
           } catch (error) {
+            logger.warn('Horizontal passthrough succeeded but failed to read output info', {
+              outputPath: options.outputPath,
+              error: (error as Error).message,
+            });
             resolve({
-              success: false,
+              success: true,
               outputPath: options.outputPath,
               processingTime: 0,
-              command: 'ffmpeg horizontal passthrough',
-              error: `Failed to get output info: ${error.message}`
+              command: actualCommand,
+              warnings: [`Failed to read output metadata: ${(error as Error).message}`],
             });
           }
         })
         .on('error', (error) => {
           logger.error('Horizontal passthrough failed', {
-            error: error.message
+            error: (error as Error).message
           });
           
           resolve({
@@ -508,7 +529,7 @@ class FFmpegService {
             outputPath: options.outputPath,
             processingTime: 0,
             command: 'ffmpeg horizontal passthrough',
-            error: error.message
+            error: (error as Error).message
           });
         });
 
@@ -536,9 +557,9 @@ class FFmpegService {
         if (error) {
           logger.error('Failed to get video info', {
             videoPath,
-            error: error.message
+            error: (error as Error).message
           });
-          reject(new Error(`Failed to analyze video: ${error.message}`));
+          reject(new Error(`Failed to analyze video: ${(error as Error).message}`));
           return;
         }
 
@@ -630,7 +651,7 @@ class FFmpegService {
           const processingTime = timer.end('Thumbnail generation failed');
           
           logger.error('Thumbnail generation failed', {
-            error: error.message,
+            error: (error as Error).message,
             videoPath,
             outputPath
           });
@@ -640,7 +661,7 @@ class FFmpegService {
             outputPath,
             processingTime,
             command: `ffmpeg thumbnail generation`,
-            error: error.message
+            error: (error as Error).message
           });
         });
 
@@ -726,12 +747,16 @@ class FFmpegService {
               videoInfo: outputInfo
             });
           } catch (error) {
+            logger.warn('Crop and rotate succeeded but failed to read output info', {
+              outputPath,
+              error: (error as Error).message,
+            });
             resolve({
-              success: false,
+              success: true,
               outputPath,
               processingTime,
-              command: `ffmpeg crop and rotate`,
-              error: `Failed to get output info: ${error.message}`
+              command: `ffmpeg -i input.mp4 -vf "${videoFilter}" -c:v libx264 output.mp4`,
+              warnings: [`Failed to read output metadata: ${(error as Error).message}`],
             });
           }
         })
@@ -743,7 +768,7 @@ class FFmpegService {
             outputPath,
             processingTime,
             command: `ffmpeg crop and rotate`,
-            error: error.message
+            error: (error as Error).message
           });
         });
 
@@ -831,7 +856,7 @@ class FFmpegService {
             if (error) {
               resolve({
                 isValid: false,
-                error: error.message
+                error: (error as Error).message
               });
               return;
             }
@@ -856,7 +881,7 @@ class FFmpegService {
     } catch (error) {
       return {
         isValid: false,
-        error: error.message
+        error: (error as Error).message
       };
     }
   }
@@ -872,7 +897,7 @@ class FFmpegService {
     } catch (error) {
       logger.error('Failed to create output directory', {
         directory: dir,
-        error: error.message
+        error: (error as Error).message
       });
       throw error;
     }

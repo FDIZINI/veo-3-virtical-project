@@ -88,11 +88,11 @@ COMPOSITION GUIDELINES:
     } catch (error) {
       logger.error('Veo 3 generation failed', {
         userId: request.userId,
-        error: error.message,
+        error: (error as Error).message,
         stack: error.stack
       });
 
-      throw new Error(`Video generation failed: ${error.message}`);
+      throw new Error(`Video generation failed: ${(error as Error).message}`);
     }
   }
 
@@ -218,16 +218,15 @@ COMPOSITION GUIDELINES:
     } catch (error) {
       logger.error('Failed to check operation status', {
         operationId,
-        error: error.message,
-        stack: error.stack
+        error: (error as Error).message,
+        stack: (error as Error).stack
       });
 
-      return {
-        operationId,
-        status: 'FAILED',
-        error: `Status check failed: ${error.message}`,
-        progress: 0
-      };
+      // Re-throw so callers (e.g. polling service) can distinguish a
+      // transient network/fetch error from a genuinely FAILED operation.
+      // Returning { status: 'FAILED' } here would permanently stop polling
+      // even for a temporary network blip.
+      throw error;
     }
   }
 
@@ -255,6 +254,7 @@ COMPOSITION GUIDELINES:
     let pollCount = 0;
     let currentInterval = initialInterval;
     let lastStatus: VeoOperationStatus | null = null;
+    let consecutiveErrors = 0;
 
     logger.veoApi('Starting enhanced status polling', {
       operationId,
@@ -267,6 +267,7 @@ COMPOSITION GUIDELINES:
       try {
         const status = await this.checkOperationStatus(operationId);
         lastStatus = status;
+        consecutiveErrors = 0; // Reset on successful poll
 
         // Call progress callback if provided
         if (onProgress) {
@@ -304,15 +305,17 @@ COMPOSITION GUIDELINES:
         currentInterval = Math.min(currentInterval * backoffMultiplier, maxInterval);
 
       } catch (error) {
+        consecutiveErrors++;
         logger.error('Polling iteration failed', {
           operationId,
           pollCount,
-          error: error.message
+          consecutiveErrors,
+          error: (error as Error).message
         });
 
-        // If we've had several failures, give up
-        if (pollCount > 5) {
-          throw new Error(`Polling failed after ${pollCount} attempts: ${error.message}`);
+        // Only give up after several consecutive failures
+        if (consecutiveErrors >= 5) {
+          throw new Error(`Polling failed after ${consecutiveErrors} consecutive errors: ${(error as Error).message}`);
         }
 
         // Wait longer after errors
@@ -501,7 +504,7 @@ COMPOSITION GUIDELINES:
     } catch (error) {
       logger.error('Veo 3 API call failed', {
         model: modelName,
-        error: error.message,
+        error: (error as Error).message,
         promptLength: generationRequest.prompt.length
       });
       throw error;
@@ -530,7 +533,7 @@ COMPOSITION GUIDELINES:
 
     } catch (error) {
       logger.error('Failed to extract video URL', {
-        error: error.message,
+        error: (error as Error).message,
         response
       });
       return null;
@@ -664,7 +667,7 @@ COMPOSITION GUIDELINES:
 
     } catch (error) {
       logger.error('Veo 3 API configuration validation failed', {
-        error: error.message
+        error: (error as Error).message
       });
       return false;
     }
@@ -698,7 +701,7 @@ COMPOSITION GUIDELINES:
 
     } catch (error) {
       logger.error('Failed to get available models', {
-        error: error.message
+        error: (error as Error).message
       });
       return [];
     }

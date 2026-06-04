@@ -19,7 +19,7 @@ async function initializePrisma() {
     logger.info('Prisma client initialized successfully in upload routes');
   } catch (error) {
     logger.warn('Failed to initialize Prisma client in upload routes, using mock database', {
-      error: error.message
+      error: (error as Error).message
     });
   }
 }
@@ -145,6 +145,19 @@ router.post('/', upload.single('file'), async (req: Request, res: Response) => {
     // TODO: Get actual user ID from authentication
     const userId = 'demo_user';
 
+    // Initialize Prisma on first request
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    if (!isDatabaseAvailable() || !prisma) {
+      return res.status(503).json({
+        error: 'Database unavailable',
+        message: 'File upload requires a database connection to store metadata',
+        requestId: req.requestId,
+      });
+    }
+
     // Upload to permanent storage
     logger.info('Uploading file to permanent storage', {
       filename: req.file.filename,
@@ -233,14 +246,14 @@ router.post('/', upload.single('file'), async (req: Request, res: Response) => {
       filename: req.file?.filename,
       originalName: req.file?.originalname,
       size: req.file?.size,
-      error: error.message,
-      stack: error.stack,
+      error: (error as Error).message,
+      stack: (error as Error).stack,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'File upload failed',
-      message: error.message,
+      ...(config.isDevelopment && { message: (error as Error).message }),
       requestId: req.requestId
     });
   }
@@ -252,6 +265,17 @@ router.post('/', upload.single('file'), async (req: Request, res: Response) => {
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    if (!isDatabaseAvailable() || !prisma) {
+      return res.status(503).json({
+        error: 'Database unavailable',
+        message: 'Cannot retrieve file information without a database connection',
+      });
+    }
 
     const media = await prisma.media.findUnique({
       where: { id },
@@ -306,13 +330,13 @@ router.get('/:id', async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Failed to get media info', {
       mediaId: req.params.id,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to get file information',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -323,6 +347,17 @@ router.get('/:id', async (req: Request, res: Response) => {
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    if (!isDatabaseAvailable() || !prisma) {
+      return res.status(503).json({
+        error: 'Database unavailable',
+        message: 'Cannot delete file without a database connection',
+      });
+    }
 
     const media = await prisma.media.findUnique({
       where: { id }
@@ -361,13 +396,13 @@ router.delete('/:id', async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Failed to delete media', {
       mediaId: req.params.id,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to delete file',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -378,6 +413,17 @@ router.delete('/:id', async (req: Request, res: Response) => {
 router.post('/:id/generate-thumbnail', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    if (!isDatabaseAvailable() || !prisma) {
+      return res.status(503).json({
+        error: 'Database unavailable',
+        message: 'Cannot generate thumbnail without a database connection',
+      });
+    }
 
     const media = await prisma.media.findUnique({
       where: { id }
@@ -413,13 +459,13 @@ router.post('/:id/generate-thumbnail', async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Failed to generate thumbnail', {
       mediaId: req.params.id,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to generate thumbnail',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -502,7 +548,7 @@ async function validateUploadedFile(file: Express.Multer.File, type: 'image' | '
   } catch (error) {
     logger.error('File validation error', {
       filename: file.filename,
-      error: error.message
+      error: (error as Error).message
     });
 
     return {
@@ -548,13 +594,13 @@ router.get('/limits', async (req: Request, res: Response) => {
 
   } catch (error) {
     logger.error('Failed to get upload limits', {
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to get upload limits',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -569,6 +615,17 @@ router.get('/user/:userId', async (req: Request, res: Response) => {
     const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
     const type = req.query.type as string; // 'image' or 'video'
     const purpose = req.query.purpose as string;
+
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    if (!isDatabaseAvailable() || !prisma) {
+      return res.status(503).json({
+        error: 'Database unavailable',
+        message: 'Cannot retrieve user files without a database connection',
+      });
+    }
 
     // Build where clause
     const where: any = { userId };
@@ -625,13 +682,13 @@ router.get('/user/:userId', async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Failed to get user files', {
       userId: req.params.userId,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Failed to get user files',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -652,6 +709,18 @@ router.post('/batch', upload.array('files', 10), async (req: Request, res: Respo
       return res.status(400).json({
         error: 'No files uploaded',
         message: 'Please select files to upload'
+      });
+    }
+
+    if (prisma === null) {
+      await initializePrisma();
+    }
+
+    if (!isDatabaseAvailable() || !prisma) {
+      return res.status(503).json({
+        error: 'Database unavailable',
+        message: 'Batch upload requires a database connection to store metadata',
+        requestId: req.requestId,
       });
     }
 
@@ -741,13 +810,13 @@ router.post('/batch', upload.array('files', 10), async (req: Request, res: Respo
 
     logger.error('Batch upload failed', {
       fileCount: req.files?.length || 0,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
 
     res.status(500).json({
       error: 'Batch upload failed',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
