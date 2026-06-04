@@ -85,7 +85,10 @@ class LocalStorageProvider implements StorageProvider {
   }
 
   async downloadFile(filePath: string): Promise<Buffer> {
-    const fullPath = path.join(this.basePath, filePath);
+    const fullPath = path.resolve(this.basePath, filePath);
+    if (!fullPath.startsWith(path.resolve(this.basePath))) {
+      throw new Error('Path traversal detected');
+    }
     try {
       return await fs.readFile(fullPath);
     } catch (error) {
@@ -98,7 +101,10 @@ class LocalStorageProvider implements StorageProvider {
   }
 
   async deleteFile(filePath: string): Promise<void> {
-    const fullPath = path.join(this.basePath, filePath);
+    const fullPath = path.resolve(this.basePath, filePath);
+    if (!fullPath.startsWith(path.resolve(this.basePath))) {
+      throw new Error('Path traversal detected');
+    }
     try {
       await fs.unlink(fullPath);
       (logger as any).storage?.('File deleted from local storage', { path: filePath });

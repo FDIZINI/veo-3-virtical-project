@@ -240,7 +240,7 @@ router.post('/', upload.single('file'), async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'File upload failed',
-      message: error.message,
+      message: config.isDevelopment ? error.message : 'Internal server error',
       requestId: req.requestId
     });
   }
@@ -312,7 +312,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to get file information',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -367,7 +367,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to delete file',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -419,7 +419,7 @@ router.post('/:id/generate-thumbnail', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to generate thumbnail',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -554,7 +554,7 @@ router.get('/limits', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to get upload limits',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -565,6 +565,18 @@ router.get('/limits', async (req: Request, res: Response) => {
 router.get('/user/:userId', async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
+
+    // TODO: Verify the requesting user has access to this userId's files
+    // Currently any caller can enumerate any user's files (IDOR)
+    // if (req.user?.id !== userId) {
+    //   return res.status(403).json({ error: 'Access denied' });
+    // }
+
+    // Validate userId format to prevent injection
+    if (!/^[a-zA-Z0-9_-]+$/.test(userId)) {
+      return res.status(400).json({ error: 'Invalid user ID format' });
+    }
+
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
     const type = req.query.type as string; // 'image' or 'video'
@@ -631,7 +643,7 @@ router.get('/user/:userId', async (req: Request, res: Response) => {
 
     res.status(500).json({
       error: 'Failed to get user files',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -747,7 +759,7 @@ router.post('/batch', upload.array('files', 10), async (req: Request, res: Respo
 
     res.status(500).json({
       error: 'Batch upload failed',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });

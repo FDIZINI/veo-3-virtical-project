@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { logger } from '@/utils/logger';
+import { config } from '@/config';
 
 const router = Router();
 
@@ -45,7 +46,7 @@ router.get('/limits', async (req, res) => {
     
     res.status(500).json({
       error: 'Failed to get user limits',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -98,7 +99,7 @@ router.post('/create', async (req, res) => {
     
     res.status(500).json({
       error: 'Failed to create generation',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -149,7 +150,7 @@ router.get('/:id', async (req, res) => {
     
     res.status(500).json({
       error: 'Failed to get generation',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -211,7 +212,7 @@ router.get('/list', async (req, res) => {
     
     res.status(500).json({
       error: 'Failed to get generations',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
@@ -247,7 +248,7 @@ router.get('/stats', async (req, res) => {
     
     res.status(500).json({
       error: 'Failed to get user stats',
-      message: error.message
+      message: config.isDevelopment ? error.message : 'Internal server error'
     });
   }
 });
