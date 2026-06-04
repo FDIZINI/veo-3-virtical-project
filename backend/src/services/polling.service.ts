@@ -28,6 +28,7 @@ interface ActivePoll {
   operationId: string;
   startTime: number;
   pollCount: number;
+  consecutiveErrors: number;
   currentInterval: number;
   timer?: NodeJS.Timeout;
   options: PollingOptions;
@@ -65,6 +66,7 @@ class StatusPollingService extends EventEmitter {
       operationId,
       startTime: Date.now(),
       pollCount: 0,
+      consecutiveErrors: 0,
       currentInterval: mergedOptions.initialInterval,
       options: mergedOptions,
       emitter,
@@ -173,6 +175,7 @@ class StatusPollingService extends EventEmitter {
 
       // Get operation status
       const status = await veoService.checkOperationStatus(operationId);
+      poll.consecutiveErrors = 0; // Reset on successful poll
 
       // Emit progress event
       poll.emitter.emit('progress', status);
@@ -241,9 +244,10 @@ class StatusPollingService extends EventEmitter {
         error: (error as Error).message
       });
 
-      // Check if we should retry or give up
-      if (poll.pollCount > (poll.options.errorRetryLimit ?? 10)) {
-        const giveUpError = new Error(`Polling failed after ${(poll.options.errorRetryLimit ?? 10)} consecutive errors: ${(error as Error).message}`);
+      // Check if we should retry or give up based on consecutive errors
+      poll.consecutiveErrors++;
+      if (poll.consecutiveErrors >= (poll.options.errorRetryLimit ?? 5)) {
+        const giveUpError = new Error(`Polling failed after ${poll.consecutiveErrors} consecutive errors: ${(error as Error).message}`);
         poll.emitter.emit('error', giveUpError);
         this.emit('error', { operationId, error: giveUpError });
         this.stopPolling(operationId);
@@ -311,12 +315,12 @@ class StatusPollingService extends EventEmitter {
         .catch(error => {
           logger.error('Batch poll failed for operation', {
             operationId,
-            error: error.message
+            error: (error as Error).message
           });
           results.set(operationId, {
             operationId,
             status: 'FAILED',
-            error: error.message,
+            error: (error as Error).message,
             progress: 0
           });
         })

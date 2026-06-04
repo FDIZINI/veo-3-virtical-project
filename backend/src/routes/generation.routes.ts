@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { logger } from '@/utils/logger';
+import { config } from '@/config';
 
 const router = Router();
 
@@ -39,13 +40,13 @@ router.get('/limits', async (req, res) => {
     res.json(mockLimits);
   } catch (error) {
     logger.error('Failed to get user limits', {
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
     
     res.status(500).json({
       error: 'Failed to get user limits',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -92,13 +93,13 @@ router.post('/create', async (req, res) => {
     res.status(201).json(mockGeneration);
   } catch (error) {
     logger.error('Failed to create generation', {
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
     
     res.status(500).json({
       error: 'Failed to create generation',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -143,13 +144,13 @@ router.get('/:id', async (req, res) => {
   } catch (error) {
     logger.error('Failed to get generation', {
       generationId: req.params.id,
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
     
     res.status(500).json({
       error: 'Failed to get generation',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -205,13 +206,13 @@ router.get('/list', async (req, res) => {
     res.json(response);
   } catch (error) {
     logger.error('Failed to get generations list', {
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
     
     res.status(500).json({
       error: 'Failed to get generations',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });
@@ -241,13 +242,13 @@ router.get('/stats', async (req, res) => {
     res.json(mockStats);
   } catch (error) {
     logger.error('Failed to get user stats', {
-      error: error.message,
+      error: (error as Error).message,
       requestId: req.requestId
     });
     
     res.status(500).json({
       error: 'Failed to get user stats',
-      message: error.message
+      ...(config.isDevelopment && { message: (error as Error).message }),
     });
   }
 });

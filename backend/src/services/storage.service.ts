@@ -44,8 +44,9 @@ class LocalStorageProvider implements StorageProvider {
     } catch (error) {
       logger.error('Failed to create storage directory', {
         basePath: this.basePath,
-        error: error.message
+        error: (error as Error).message
       });
+      throw new Error(`Storage directory creation failed for ${this.basePath}: ${(error as Error).message}`);
     }
   }
 
@@ -56,7 +57,7 @@ class LocalStorageProvider implements StorageProvider {
     try {
       await fs.writeFile(fullPath, buffer);
 
-      (logger as any).storage?.('File uploaded to local storage', {
+      logger.storage('File uploaded to local storage', {
         filename: safeName,
         path: fullPath,
         size: buffer.length
@@ -73,7 +74,7 @@ class LocalStorageProvider implements StorageProvider {
     } catch (error) {
       logger.error('Failed to upload file to local storage', {
         filename: safeName,
-        error: error.message
+        error: (error as Error).message
       });
       throw new Error(`Local storage upload failed: ${(error as Error).message}`);
     }
@@ -91,9 +92,9 @@ class LocalStorageProvider implements StorageProvider {
     } catch (error) {
       logger.error('Failed to download file from local storage', {
         path: filePath,
-        error: error.message
+        error: (error as Error).message
       });
-      throw new Error(`Local storage download failed: ${error.message}`);
+      throw new Error(`Local storage download failed: ${(error as Error).message}`);
     }
   }
 
@@ -101,11 +102,11 @@ class LocalStorageProvider implements StorageProvider {
     const fullPath = path.join(this.basePath, filePath);
     try {
       await fs.unlink(fullPath);
-      (logger as any).storage?.('File deleted from local storage', { path: filePath });
+      logger.storage('File deleted from local storage', { path: filePath });
     } catch (error) {
       logger.error('Failed to delete file from local storage', {
         path: filePath,
-        error: error.message
+        error: (error as Error).message
       });
       throw new Error(`Local storage deletion failed: ${(error as Error).message}`);
     }
@@ -163,7 +164,7 @@ class GCSStorageProvider implements StorageProvider {
 
     this.storage = new Storage(storageOptions);
 
-    (logger as any).storage?.('GCS Storage Provider initialized', {
+    logger.storage('GCS Storage Provider initialized', {
       bucket: this.bucket,
       projectId: config.gcp.projectId
     });
@@ -184,7 +185,7 @@ class GCSStorageProvider implements StorageProvider {
 
       const publicUrl = this.getPublicUrl(safeName);
 
-      (logger as any).storage?.('File uploaded to GCS', {
+      logger.storage('File uploaded to GCS', {
         filename: safeName,
         bucket: this.bucket,
         size: buffer.length,
@@ -203,7 +204,7 @@ class GCSStorageProvider implements StorageProvider {
       logger.error('Failed to upload file to GCS', {
         filename: safeName,
         bucket: this.bucket,
-        error: error.message
+        error: (error as Error).message
       });
       throw new Error(`GCS upload failed: ${(error as Error).message}`);
     }
@@ -224,7 +225,7 @@ class GCSStorageProvider implements StorageProvider {
       logger.error('Failed to download file from GCS', {
         path: filePath,
         bucket: this.bucket,
-        error: error.message
+        error: (error as Error).message
       });
       throw new Error(`GCS download failed: ${(error as Error).message}`);
     }
@@ -235,12 +236,12 @@ class GCSStorageProvider implements StorageProvider {
 
     try {
       await file.delete();
-      (logger as any).storage?.('File deleted from GCS', { path: filePath, bucket: this.bucket });
+      logger.storage('File deleted from GCS', { path: filePath, bucket: this.bucket });
     } catch (error) {
       logger.error('Failed to delete file from GCS', {
         path: filePath,
         bucket: this.bucket,
-        error: error.message
+        error: (error as Error).message
       });
       throw new Error(`GCS deletion failed: ${(error as Error).message}`);
     }
@@ -266,7 +267,7 @@ class GCSStorageProvider implements StorageProvider {
     } catch (error) {
       logger.error('Failed to generate signed URL', {
         path: filePath,
-        error: error.message
+        error: (error as Error).message
       });
       throw new Error(`Failed to generate signed URL: ${(error as Error).message}`);
     }
@@ -321,7 +322,7 @@ class StorageService {
     try {
       const result = await this.provider.uploadBuffer(buffer, filename, mimeType);
       
-      (logger as any).performance?.('Storage upload completed', Date.now() - startTime, {
+      logger.performance('Storage upload completed', Date.now() - startTime, {
         filename: result.filename,
         size: result.size,
         provider: config.storage.type
@@ -333,7 +334,7 @@ class StorageService {
         filename,
         size: buffer.length,
         provider: config.storage.type,
-        error: error.message,
+        error: (error as Error).message,
         duration: Date.now() - startTime
       });
       throw error;
@@ -359,7 +360,7 @@ class StorageService {
     try {
       const buffer = await this.provider.downloadFile(filePath);
       
-      (logger as any).performance?.('Storage download completed', Date.now() - startTime, {
+      logger.performance('Storage download completed', Date.now() - startTime, {
         path: filePath,
         size: buffer.length,
         provider: config.storage.type
@@ -370,7 +371,7 @@ class StorageService {
       logger.error('Storage download failed', {
         path: filePath,
         provider: config.storage.type,
-        error: error.message,
+        error: (error as Error).message,
         duration: Date.now() - startTime
       });
       throw error;
@@ -384,7 +385,7 @@ class StorageService {
     try {
       await this.provider.deleteFile(filePath);
       
-      (logger as any).storage?.('File deleted successfully', {
+      logger.storage('File deleted successfully', {
         path: filePath,
         provider: config.storage.type
       });
@@ -392,7 +393,7 @@ class StorageService {
       logger.error('Storage deletion failed', {
         path: filePath,
         provider: config.storage.type,
-        error: error.message
+        error: (error as Error).message
       });
       throw error;
     }
@@ -412,7 +413,7 @@ class StorageService {
     try {
       const signedUrl = await this.provider.generateSignedUrl(filePath, expiresIn);
       
-      (logger as any).storage?.('Signed URL generated', {
+      logger.storage('Signed URL generated', {
         path: filePath,
         expiresIn,
         provider: config.storage.type
@@ -424,7 +425,7 @@ class StorageService {
         path: filePath,
         expiresIn,
         provider: config.storage.type,
-        error: error.message
+        error: (error as Error).message
       });
       throw error;
     }
@@ -458,7 +459,7 @@ class StorageService {
           mimeType: metadata.contentType,
         };
       } catch (error) {
-        throw new Error(`Failed to get file metadata: ${error.message}`);
+        throw new Error(`Failed to get file metadata: ${(error as Error).message}`);
       }
     } else {
       // For local storage, read file stats

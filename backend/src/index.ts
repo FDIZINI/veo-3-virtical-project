@@ -151,7 +151,7 @@ async function startServer() {
           logger.info('Server shutdown completed');
           process.exit(0);
         } catch (error) {
-          logger.error('Error during shutdown', { error: error.message });
+          logger.error('Error during shutdown', { error: (error as Error).message });
           process.exit(1);
         }
       });
@@ -162,8 +162,8 @@ async function startServer() {
 
   } catch (error) {
     logger.error('Failed to start server', {
-      error: error.message,
-      stack: error.stack
+      error: (error as Error).message,
+      stack: (error as Error).stack
     });
     process.exit(1);
   }
