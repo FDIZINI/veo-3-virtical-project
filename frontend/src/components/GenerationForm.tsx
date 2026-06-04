@@ -22,7 +22,7 @@ import { ImageUpload } from './ImageUpload';
 import { ModeSelector } from './ModeSelector';
 import { BackgroundSelector } from './BackgroundSelector';
 import { GenerateButton } from './GenerateButton';
-import { readJsonOrThrow } from '@/lib/http';
+import { apiClient } from '@/lib/api/client';
 
 /**
  * Core Generation Form - Simplified version matching exact specifications
@@ -152,14 +152,11 @@ export function GenerationForm() {
         apiFormData.append('referenceImage', formData.referenceImage);
       }
 
-      // Call API (backend server)
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const response = await fetch(`${apiBase}/generate`, {
-        method: 'POST',
-        body: apiFormData,
+      const response = await apiClient.post('/generate', apiFormData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      const result = await readJsonOrThrow(response);
+      const result = response.data;
       console.log('Generation result:', result);
       
       // Redirect to status page

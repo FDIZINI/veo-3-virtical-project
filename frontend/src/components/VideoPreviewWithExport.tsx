@@ -1,6 +1,7 @@
 'use client';
 
 import { VideoPreview } from '@/components/VideoPreview';
+import { apiClient } from '@/lib/api/client';
 
 type Props = {
   videoUrl: string;
@@ -11,18 +12,11 @@ type Props = {
 export function VideoPreviewWithExport({ videoUrl, mode, jobId }: Props) {
   const handleExport = async (exportType: string, options?: any) => {
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const response = await fetch(`${apiBase}/generate/${jobId}/export`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exportType, ...options }),
+      const response = await apiClient.post(`/generate/${jobId}/export`, {
+        exportType,
+        ...options,
       });
-
-      const ct = response.headers.get('content-type') || '';
-      const text = await response.text();
-      if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 200)}`);
-      if (!ct.includes('application/json')) throw new Error(`Non-JSON response: ${ct} -> ${text.slice(0, 200)}`);
-      const result = JSON.parse(text);
+      const result = response.data;
       // Optional UX hook; replace with a toast if desired
       // eslint-disable-next-line no-alert
       alert(`Export started! Job ID: ${result.id}`);
